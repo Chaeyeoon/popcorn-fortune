@@ -235,57 +235,69 @@ function pickMsg(s) {
 }
 
 /* ── 보슬보슬한 팝콘 SVG ──
-   부드러운 원형 로브 3개 + 로브별 방사 그라데이션 + fractalNoise 그레인
-   레퍼런스처럼: 상단 하이라이트 → 크림 베이스 → 가장자리 소프트        */
+   핵심: rect 하나에 단일 그라데이션 → clipPath(세 원의 합집합)으로 클립
+   → 세 로브가 하나의 덩어리처럼 보임
+   필터: fractalNoise 그레인 + 소프트 엣지 + 연한 주황 그림자            */
 let _svgUid = 0;
 function popcornSVG(sz, seed=0) {
-  const uid  = _svgUid++;
-  const VB   = 220;
-  const R    = 57;
+  const uid   = _svgUid++;
+  const VB    = 220;
+  const R     = 58;
   const lobes = [
-    { cx: 110, cy: 70  },   // 위
-    { cx: 70,  cy: 148 },   // 좌하
-    { cx: 150, cy: 148 },   // 우하
+    { cx: 110, cy: 68  },
+    { cx: 68,  cy: 150 },
+    { cx: 152, cy: 150 },
   ];
 
-  /* 로브마다 독립 방사 그라데이션 — objectBoundingBox 기준이므로
-     각 원의 중심 기준으로 자동 적용됨                               */
-  const gradDefs = lobes.map((_, i) => `
-    <radialGradient id="rg${uid}${i}" cx="38%" cy="30%" r="65%"
+  /* 단일 방사 그라데이션 — rect 전체 기준, 상단 중앙에 하이라이트 */
+  const gradDef = `
+    <radialGradient id="rg${uid}" cx="50%" cy="28%" r="68%"
                     gradientUnits="objectBoundingBox">
-      <stop offset="0%"   stop-color="#F8F4EC"/>
-      <stop offset="38%"  stop-color="#EDE4D4"/>
-      <stop offset="78%"  stop-color="#D7CBBA"/>
-      <stop offset="100%" stop-color="#C4B5A0"/>
-    </radialGradient>`).join('');
+      <stop offset="0%"   stop-color="#F9F5EE"/>
+      <stop offset="36%"  stop-color="#EDE4D4"/>
+      <stop offset="74%"  stop-color="#D4C8B6"/>
+      <stop offset="100%" stop-color="#BFB09C"/>
+    </radialGradient>`;
 
-  /* fractalNoise 그레인 필터
-     - noise → 그레이스케일 → overlay 블렌드 → 가장자리 소프트 클립  */
+  /* 클립패스: 세 원의 합집합 → 하나의 실루엣 */
+  const clipDef = `
+    <clipPath id="cp${uid}">
+      ${lobes.map(l => `<circle cx="${l.cx}" cy="${l.cy}" r="${R}"/>`).join('')}
+    </clipPath>`;
+
+  /* 그레인 + 소프트 엣지 + 연한 주황 그림자 */
   const filterDef = `
-    <filter id="gf${uid}" x="-10%" y="-10%" width="120%" height="120%"
+    <filter id="gf${uid}" x="-30%" y="-30%" width="160%" height="160%"
             color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency="0.76" numOctaves="4"
+      <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="4"
                     seed="${(uid * 11 + Math.round(seed * 5)) % 97}"
                     stitchTiles="stitch" result="noise"/>
       <feColorMatrix in="noise" type="saturate" values="0" result="gNoise"/>
       <feComponentTransfer in="gNoise" result="adj">
-        <feFuncR type="linear" slope="0.34" intercept="0.33"/>
-        <feFuncG type="linear" slope="0.34" intercept="0.33"/>
-        <feFuncB type="linear" slope="0.34" intercept="0.33"/>
+        <feFuncR type="linear" slope="0.32" intercept="0.34"/>
+        <feFuncG type="linear" slope="0.32" intercept="0.34"/>
+        <feFuncB type="linear" slope="0.32" intercept="0.34"/>
       </feComponentTransfer>
       <feBlend in="SourceGraphic" in2="adj" mode="overlay" result="grained"/>
-      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="softEdge"/>
-      <feComposite in="grained" in2="softEdge" operator="in"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3.5" result="softEdge"/>
+      <feComposite in="grained" in2="softEdge" operator="in" result="shaped"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14" result="sBlur"/>
+      <feOffset in="sBlur" dx="0" dy="10" result="sOff"/>
+      <feFlood flood-color="#E8601E" flood-opacity="0.22" result="sColor"/>
+      <feComposite in="sColor" in2="sOff" operator="in" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="shaped"/>
+      </feMerge>
     </filter>`;
-
-  const circles = lobes.map((l, i) =>
-    `<circle cx="${l.cx}" cy="${l.cy}" r="${R}" fill="url(#rg${uid}${i})"/>`
-  ).join('');
 
   return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${VB} ${VB}"
     xmlns="http://www.w3.org/2000/svg">
-    <defs>${gradDefs}${filterDef}</defs>
-    <g filter="url(#gf${uid})">${circles}</g>
+    <defs>${gradDef}${clipDef}${filterDef}</defs>
+    <g filter="url(#gf${uid})">
+      <rect x="0" y="0" width="${VB}" height="${VB}"
+            fill="url(#rg${uid})" clip-path="url(#cp${uid})"/>
+    </g>
   </svg>`;
 }
 
