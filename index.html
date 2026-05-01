@@ -234,15 +234,16 @@ function pickMsg(s) {
   return a[Math.floor(Math.random() * a.length)];
 }
 
-/* ── 보슬보슬한 범프 원 경로 생성 ──
-   sin(BUMPS·θ) 로 균일 범프 + 2차 하모닉으로 불규칙 변화          */
+/* ── 부드러운 볼록 범프 원 경로 생성 ──
+   raised-cosine: (1+sin)/2 → 안쪽 패임 없이 바깥으로만 둥글게 볼록  */
 function bumpyCirclePath(cx, cy, R, seed=0) {
-  const BUMPS = 26;
-  const n     = BUMPS * 6;          // 범프당 6포인트 → 부드러운 곡선
+  const BUMPS = 8;
+  const n     = BUMPS * 18;         // 범프당 18포인트 → 매우 부드러운 곡선
   const pts   = Array.from({length: n}, (_, i) => {
     const th   = (i / n) * Math.PI * 2;
-    const main = 0.105 * Math.sin(BUMPS * th + seed);
-    const vary = 0.042 * Math.sin(BUMPS * 2.17 * th + seed * 3.3);
+    const t    = (1 + Math.sin(BUMPS * th + seed)) * 0.5;  // 0~1, 안쪽 패임 없음
+    const main = 0.16 * t;
+    const vary = 0.024 * Math.sin((BUMPS + 2) * th + seed * 2.6); // 범프 크기 변화
     const r    = R * (1 + main + vary);
     return { x: cx + Math.cos(th) * r, y: cy + Math.sin(th) * r };
   });
