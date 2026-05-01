@@ -142,7 +142,9 @@
     }
     #card.on { transform: translateX(-50%) translateY(0); }
 
+    #cs-wrap { display:flex; align-items:baseline; justify-content:center; gap:6px; }
     #cs { font-size: 76px; font-weight: 200; color: #E8481C; line-height:1; letter-spacing:-.04em; }
+    #cs-denom { font-size:18px; font-weight:300; color:rgba(232,72,28,.45); letter-spacing:-.01em; }
     #cl { margin-top:5px; font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:rgba(0,0,0,.28); }
     #ch { margin:22px 0; border:none; border-top:1px solid rgba(0,0,0,.1); }
     #cm { font-size:14px; line-height:1.78; color:rgba(0,0,0,.62); }
@@ -165,7 +167,10 @@
 </div>
 
 <div id="card">
-  <div id="cs"></div>
+  <div id="cs-wrap">
+    <div id="cs"></div>
+    <div id="cs-denom">/ 100</div>
+  </div>
   <div id="cl">Today's Fortune Score</div>
   <hr id="ch">
   <div id="cm"></div>
@@ -173,13 +178,13 @@
 </div>
 
 <script>
-/* ── Fortune messages ── */
+/* ── Fortune messages (1–99점) ── */
 const MSGS = [
-  [25,  ["오늘은 조용히 쉬는 날. 무리하지 마세요.","작은 알갱이처럼 단단히 버티는 날.","억지로 움직이면 넘어집니다. 잠시 멈춰요."]],
-  [50,  ["평범해 보여도 꽤 단단한 하루입니다.","큰 물결은 없지만 잔잔히 흘러가요.","기대보다 현실이 나쁘지 않을 거예요."]],
-  [70,  ["좋은 기운이 슬슬 돌기 시작합니다.","오늘 한 가지는 반드시 잘 됩니다.","말 한마디가 오늘의 운을 만들어요."]],
-  [88,  ["자신 있게 나서는 날. 망설이지 마세요.","좋아하는 사람에게 먼저 연락해보세요.","오늘은 당신 편인 날입니다."]],
-  [100, ["운이 꽉 찬 하루! 하고 싶은 것을 하세요.","오늘 시작한 일은 반드시 열매 맺습니다.","최고의 날. 기억해두세요, 오늘을."]],
+  [20,  ["오늘은 조용히 쉬는 날. 무리하지 마세요.","작은 알갱이처럼 단단히 버티는 날.","억지로 움직이면 넘어집니다. 잠시 멈춰요."]],
+  [40,  ["평범해 보여도 꽤 단단한 하루입니다.","큰 물결은 없지만 잔잔히 흘러가요.","기대보다 현실이 나쁘지 않을 거예요."]],
+  [60,  ["좋은 기운이 슬슬 돌기 시작합니다.","오늘 한 가지는 반드시 잘 됩니다.","말 한마디가 오늘의 운을 만들어요."]],
+  [80,  ["자신 있게 나서는 날. 망설이지 마세요.","좋아하는 사람에게 먼저 연락해보세요.","오늘은 당신 편인 날입니다."]],
+  [99,  ["운이 꽉 찬 하루! 하고 싶은 것을 하세요.","오늘 시작한 일은 반드시 열매 맺습니다.","최고의 날. 기억해두세요, 오늘을."]],
 ];
 function pickMsg(s) {
   const [,a] = MSGS.find(([m]) => s <= m);
@@ -187,17 +192,15 @@ function pickMsg(s) {
 }
 
 /* ── Trefoil blob path via radial modulation ──
-   r(θ) = R · (1 + lobeAmp·cos(3θ + phase) + small texture bumps)
-   phase = π/2  →  first lobe points straight up (12-o'clock)           */
-function trefoilPath(cx, cy, R, n=96, seed=0) {
-  const phase = Math.PI / 2 + seed;      // rotate the 3-lobe orientation
+   r(θ) = R · (1 + lobeAmp·cos(3θ + phase))
+   phase = π/2  →  first lobe points straight up (12-o'clock)
+   Minimal: pure 3-lobe shape, no texture noise                          */
+function trefoilPath(cx, cy, R, n=72, seed=0) {
+  const phase = Math.PI / 2 + seed;
   const pts = Array.from({length: n}, (_, i) => {
     const th = (i / n) * Math.PI * 2;
-    const lobe = 0.27 * Math.cos(3 * th + phase);
-    const tex  = 0.055 * Math.sin(7  * th + seed * 2.3)
-               + 0.040 * Math.cos(13 * th + seed * 1.7)
-               + 0.020 * Math.sin(17 * th + seed * 0.9);
-    const r = R * (1 + lobe + tex);
+    const lobe = 0.30 * Math.cos(3 * th + phase);
+    const r = R * (1 + lobe);
     return { x: cx + Math.cos(th) * r, y: cy + Math.sin(th) * r };
   });
 
@@ -312,18 +315,18 @@ document.getElementById('stage').addEventListener('click', () => {
 function spawnPopcorns() {
   const vw = innerWidth, vh = innerHeight;
   const sz  = Math.min(200, Math.max(124, vw * 0.34));
-  const gap = sz * 0.14;
+  const gap = sz * 0.03;   // 거의 붙어있어 두 자리 숫자처럼 보임
   const pcY = vh * 0.40;
 
-  const s1  = Math.ceil(Math.random() * 100);
-  const s2  = Math.ceil(Math.random() * 100);
-  const avg = Math.round((s1 + s2) / 2);
+  /* 1–99 한 점수를 십의 자리 / 일의 자리로 분리 */
+  const score = Math.floor(Math.random() * 99) + 1;
+  const d1 = Math.floor(score / 10);   // 십의 자리 (예: 6)
+  const d2 = score % 10;               // 일의 자리 (예: 4)
 
-  /* seed rotates the 3-lobe orientation so each popcorn looks distinct */
   [
-    { sc: s1, dir: -1, sx: -600, sy: 300, sr: -380, seed: 0.0  },
-    { sc: s2, dir:  1, sx:  600, sy: 300, sr:  380, seed: 1.05 },
-  ].forEach(({ sc, dir, sx, sy, sr, seed }, i) => {
+    { digit: d1, dir: -1, sx: -600, sy: 300, sr: -380, seed: 0.0  },
+    { digit: d2, dir:  1, sx:  600, sy: 300, sr:  380, seed: 1.05 },
+  ].forEach(({ digit, dir, sx, sy, sr, seed }, i) => {
     const wrap = document.createElement('div');
     wrap.className = 'pc';
     const ox = (sz / 2 + gap / 2) * dir;
@@ -334,7 +337,7 @@ function spawnPopcorns() {
       --sx:${sx}px; --sy:${sy}px; --sr:${sr}deg;
     `;
     wrap.innerHTML = popcornSVG(sz, seed)
-      + `<div class="pc-n" style="font-size:${(sz * 0.21).toFixed(1)}px">${sc}</div>`;
+      + `<div class="pc-n" style="font-size:${(sz * 0.30).toFixed(1)}px">${digit}</div>`;
     document.body.appendChild(wrap);
     pcs.push(wrap);
 
@@ -348,8 +351,8 @@ function spawnPopcorns() {
   });
 
   setTimeout(() => {
-    document.getElementById('cs').textContent = avg;
-    document.getElementById('cm').textContent = pickMsg(avg);
+    document.getElementById('cs').textContent = score;
+    document.getElementById('cm').textContent = pickMsg(score);
     document.getElementById('card').classList.add('on');
   }, 2180);
 }
