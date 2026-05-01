@@ -234,59 +234,58 @@ function pickMsg(s) {
   return a[Math.floor(Math.random() * a.length)];
 }
 
-/* ── 부드러운 볼록 범프 원 경로 생성 ──
-   raised-cosine: (1+sin)/2 → 안쪽 패임 없이 바깥으로만 둥글게 볼록  */
-function bumpyCirclePath(cx, cy, R, seed=0) {
-  const BUMPS = 8;
-  const n     = BUMPS * 18;         // 범프당 18포인트 → 매우 부드러운 곡선
-  const pts   = Array.from({length: n}, (_, i) => {
-    const th   = (i / n) * Math.PI * 2;
-    const t    = (1 + Math.sin(BUMPS * th + seed)) * 0.5;  // 0~1, 안쪽 패임 없음
-    const main = 0.16 * t;
-    const vary = 0.024 * Math.sin((BUMPS + 2) * th + seed * 2.6); // 범프 크기 변화
-    const r    = R * (1 + main + vary);
-    return { x: cx + Math.cos(th) * r, y: cy + Math.sin(th) * r };
-  });
-  const f = v => v.toFixed(1);
-  let d = `M ${f(pts[0].x)},${f(pts[0].y)}`;
-  for (let i = 0; i < n; i++) {
-    const p1=pts[i], p2=pts[(i+1)%n], p0=pts[(i-1+n)%n], p3=pts[(i+2)%n];
-    d += ` C ${f(p1.x+(p2.x-p0.x)/6)},${f(p1.y+(p2.y-p0.y)/6)}`
-       + ` ${f(p2.x-(p3.x-p1.x)/6)},${f(p2.y-(p3.y-p1.y)/6)}`
-       + ` ${f(p2.x)},${f(p2.y)}`;
-  }
-  return d + ' Z';
-}
-
-/* ── 세 로브가 겹치는 트레포일 팝콘 SVG ──
-   각 로브: 범프 원 + 방사 그라데이션(중앙 밝음 → 외곽 어둠)         */
+/* ── 보슬보슬한 팝콘 SVG ──
+   부드러운 원형 로브 3개 + 로브별 방사 그라데이션 + fractalNoise 그레인
+   레퍼런스처럼: 상단 하이라이트 → 크림 베이스 → 가장자리 소프트        */
 let _svgUid = 0;
 function popcornSVG(sz, seed=0) {
-  const uid = _svgUid++;
-  const VB  = 220;
-  const R   = 55;
-  // 로브 중심 — 트레포일 배치 (위·좌하·우하)
+  const uid  = _svgUid++;
+  const VB   = 220;
+  const R    = 57;
   const lobes = [
-    { cx: 110, cy: 70,  s: seed + 0.0 },
-    { cx: 70,  cy: 148, s: seed + 3.1 },
-    { cx: 150, cy: 148, s: seed + 6.2 },
+    { cx: 110, cy: 70  },   // 위
+    { cx: 70,  cy: 148 },   // 좌하
+    { cx: 150, cy: 148 },   // 우하
   ];
 
-  const defs = lobes.map((l, i) => `
-    <radialGradient id="rg${uid}${i}" cx="${l.cx}" cy="${l.cy - R * 0.15}"
-      r="${R * 1.08}" gradientUnits="userSpaceOnUse">
-      <stop offset="0%"   stop-color="#F7F0E4"/>
-      <stop offset="55%"  stop-color="#EDE4D4"/>
-      <stop offset="100%" stop-color="#CABFAB"/>
+  /* 로브마다 독립 방사 그라데이션 — objectBoundingBox 기준이므로
+     각 원의 중심 기준으로 자동 적용됨                               */
+  const gradDefs = lobes.map((_, i) => `
+    <radialGradient id="rg${uid}${i}" cx="38%" cy="30%" r="65%"
+                    gradientUnits="objectBoundingBox">
+      <stop offset="0%"   stop-color="#F8F4EC"/>
+      <stop offset="38%"  stop-color="#EDE4D4"/>
+      <stop offset="78%"  stop-color="#D7CBBA"/>
+      <stop offset="100%" stop-color="#C4B5A0"/>
     </radialGradient>`).join('');
 
-  const paths = lobes.map((l, i) =>
-    `<path fill="url(#rg${uid}${i})" d="${bumpyCirclePath(l.cx, l.cy, R, l.s)}"/>`
+  /* fractalNoise 그레인 필터
+     - noise → 그레이스케일 → overlay 블렌드 → 가장자리 소프트 클립  */
+  const filterDef = `
+    <filter id="gf${uid}" x="-10%" y="-10%" width="120%" height="120%"
+            color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.76" numOctaves="4"
+                    seed="${(uid * 11 + Math.round(seed * 5)) % 97}"
+                    stitchTiles="stitch" result="noise"/>
+      <feColorMatrix in="noise" type="saturate" values="0" result="gNoise"/>
+      <feComponentTransfer in="gNoise" result="adj">
+        <feFuncR type="linear" slope="0.34" intercept="0.33"/>
+        <feFuncG type="linear" slope="0.34" intercept="0.33"/>
+        <feFuncB type="linear" slope="0.34" intercept="0.33"/>
+      </feComponentTransfer>
+      <feBlend in="SourceGraphic" in2="adj" mode="overlay" result="grained"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="softEdge"/>
+      <feComposite in="grained" in2="softEdge" operator="in"/>
+    </filter>`;
+
+  const circles = lobes.map((l, i) =>
+    `<circle cx="${l.cx}" cy="${l.cy}" r="${R}" fill="url(#rg${uid}${i})"/>`
   ).join('');
 
   return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${VB} ${VB}"
     xmlns="http://www.w3.org/2000/svg">
-    <defs>${defs}</defs>${paths}
+    <defs>${gradDefs}${filterDef}</defs>
+    <g filter="url(#gf${uid})">${circles}</g>
   </svg>`;
 }
 
